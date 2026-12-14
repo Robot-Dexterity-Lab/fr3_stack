@@ -5,7 +5,7 @@ to **one existing fr3-stack daemon in joint impedance mode**. It supports a
 hold, sequential single-joint sine/chirp segments, and simultaneous multisine
 excitation. It does not control XHand. Keep the hand in a fixed, recorded pose.
 
-This is a trajectory/collection client, not a complete FrankaTwin identification
+This is a trajectory/collection client, not a complete identification
 pipeline. The simulation repository stays independent and consumes files.
 
 ## Adopted identification route and existing interface
@@ -18,14 +18,10 @@ each step. Inverse-dynamics regression is not the primary route in this plan.
 
 `Robot.send_joint_impedance(q_target)` already provides continuous joint
 targets in this stack. The missing real-side pieces are fit-ready 1 kHz
-recording and export, not a new joint command interface. The reviewed
-FrankaTwin revision `3c7b43ee95cc4631915191928dd2648dba8235c6` instead uses
-Cartesian task impedance for SI; its `move_to_q()` is a blocking reset motion.
-We reuse its replay/search method, not its Cartesian command path.
+recording and export, not a new joint command interface.
 
 The independent `simtoolreal-fr3-xhand` repository owns the adopted design in
-`docs/joint_space_sysid.md` and implementation checklist in
-`docs/frankatwin_sim_todo.md`. Its validator, matched calibration controller,
+`docs/joint_space_sysid.md` together with its implementation checklist. Its validator, matched calibration controller,
 optimizer, and profile loader remain planned. It must consume portable files
 without this stack's imports, source tree, daemon, or network connection.
 
@@ -239,6 +235,6 @@ configured zero additional load does not establish that no hand is installed.
    A 3 ms actuator delay is not three steps at either training rate.
 
 No formal fitting should start before complete recordings and controller
-parity are established. The root `TODO_FRANKATWIN.md` tracks real-side tasks
+parity are established. The root `TODO_JOINT_SYSID.md` tracks real-side tasks
 and cross-repository acceptance; the sim design owns the detailed loss,
 parameter/profile contract, and training-transfer gates.

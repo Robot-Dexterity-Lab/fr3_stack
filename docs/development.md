@@ -19,6 +19,9 @@ Agree on shared interfaces and failure semantics before splitting work. Keep
 changes focused by module and preserve unrelated working-tree edits. Each PR
 should explain behavior, tests, remaining limitations, and handoff tasks.
 
+Use English for code, comments, documentation, test diagnostics, commit messages,
+and PR descriptions, as required by the agent project guide.
+
 ## Local verification
 
 ```bash
