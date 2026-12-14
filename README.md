@@ -1,66 +1,48 @@
 # FR3-STACK
 
-Control suite for the Franka Research 3 from DexLab. A ROS-free Python client on
-your workstation connects to a real-time C++ daemon on each robot's NUC through
-ZMQ. The daemon runs the controller through libfranka at 1 kHz.
+A simple, ROS-free tool for controlling the Franka Research 3 from Python.
+You write a Python script on your workstation; a small real-time daemon on the
+robot's NUC runs the controller at 1 kHz.
 
 [Documentation](https://robot-dexterity-lab.github.io/fr3_stack/) ·
 [Quickstart](https://robot-dexterity-lab.github.io/fr3_stack/quickstart.html) ·
 [v0.1.0 preview](https://github.com/Robot-Dexterity-Lab/fr3_stack/releases/tag/v0.1.0)
 
-## Features
+## What you get
 
-- Cartesian impedance, hybrid force/position control, admittance, and joint impedance.
-- Pose-oriented operations with `Arm`, direct commands with `Robot`, and policy loops with `RobotAgent`.
-- Bota F/T sensor integration and calibration tools.
-- Optional [1 kHz recording](docs/recording.md), with independent Python and
-  `fr3-recording` start/stop/status commands while the controller keeps running.
-- Optional [VR teleoperation](docs/vr-teleop.md) from a workstation container
-  through the joint-impedance controller, with optional SSIK pose-to-joint
-  conversion for end-effector pose policies.
-- Experimental dual-arm coordination with one NUC per robot, paired target validation, and fault handling.
+- Ready-to-use controllers: Cartesian impedance, joint impedance, admittance,
+  and hybrid force/position.
+- A small Python API: `Robot` for direct commands, `Arm` for pose operations,
+  and `RobotAgent` for policy loops (`reset / observe / step`).
+- Bota F/T sensor support and calibration tools.
 
-For joint-space simulation calibration, see the
-[excitation and recording guide](docs/joint-sysid.md) and
-[implementation/acceptance TODO](TODO_FRANKATWIN.md). Continuous joint impedance
-already exists; fit-ready logging and independent simulation SI remain pending.
+## Quick start
 
-## Get started
-
-Clone the repository on the NUC and workstation. The commands below follow the
-current `main` layout.
-
-For paired updates, see [workstation and NUC synchronization](sync.md): pin the
-release revision, record the running image, preserve site settings, and validate
-or roll back both sides during a maintenance window.
-The agent entry point is `bash scripts/sync-nuc build-local`; it freezes source,
-builds and exports the daemon image, and installs the matching workstation SDK.
-Real NUC inspection/build is deferred until the local config selects that phase.
+Clone the repository on both the NUC and the workstation:
 
 ```bash
 git clone https://github.com/Robot-Dexterity-Lab/fr3_stack.git
 cd fr3_stack
 ```
 
-On the **NUC**, complete the real-time kernel, network, and robot setup in the
+**On the NUC**, finish the real-time kernel, network, and robot setup in the
 [installation guide](https://robot-dexterity-lab.github.io/fr3_stack/quickstart.html),
-then build and start the daemon. `up cart` enables Cartesian impedance at the
-robot's current pose.
+then build and start the daemon from the repository root. `up cart` enables
+Cartesian impedance at the robot's current pose.
 
 ```bash
 ./fr3-stack build
 FR3_ROBOT_IP=192.168.1.11 ./fr3-stack up cart
-# Stop the daemon:
-./fr3-stack down
+./fr3-stack down    # stop the daemon
 ```
 
-On the **workstation**, install the Python client with Python 3.10 or newer:
+**On the workstation**, install the client (Python 3.10 or newer):
 
 ```bash
 python3 -m pip install -e .
 ```
 
-Connect to the **NUC's address**, not the robot's address. This example only reads state:
+Connect to the **NUC's address**, not the robot's. This example only reads state:
 
 ```python
 from fr3_stack import Robot
@@ -71,47 +53,35 @@ with Robot("192.168.1.8") as robot:
     print(state.quat_xyzw)  # x, y, z, w
 ```
 
-See [single-arm control](https://robot-dexterity-lab.github.io/fr3_stack/single-arm.html)
-for sending targets and [controllers](https://robot-dexterity-lab.github.io/fr3_stack/controllers.html)
-for modes, gains, and force conventions. Closing the Python client does not stop
-the daemon or clear its last command.
+Closing the Python client does not stop the daemon or clear its last command.
 
-## Repository layout
+## Learn more
 
-| Path | Contents |
+| I want to... | Read |
 | --- | --- |
-| `fr3_stack/` | Python clients, coordination, and sensor tools |
-| `src/`, `include/` | C++ daemon and controllers |
-| `proto/` | Shared Cap'n Proto schema |
-| `containers/` | Dockerfile, Compose configuration, and container instructions |
-| `docs/` | Website content, configuration, and documentation dependencies |
-| `examples/`, `tests/` | Usage examples and automated checks |
-| `AGENTS.md` | Codebase guide and verification paths for contributors and agents |
+| Send targets to one arm | [Single-arm control](https://robot-dexterity-lab.github.io/fr3_stack/single-arm.html) |
+| Choose a controller, gains, or force conventions | [Controllers](https://robot-dexterity-lab.github.io/fr3_stack/controllers.html) |
+| Fix a connection or launch problem | [Troubleshooting](docs/troubleshooting.md) |
+| Run Docker commands directly | [Container instructions](containers/README.md) |
+| Update the workstation and NUC together | [Synchronization](sync.md) |
+| Contribute or understand the code | [AGENTS.md](AGENTS.md), [development guide](https://robot-dexterity-lab.github.io/fr3_stack/development.html) |
 
-Use `./fr3-stack` from the repository root; it selects `containers/compose.yml`
-and preserves the root build context and mount paths. See
-[container instructions](containers/README.md) for direct Docker commands.
+Dual-arm coordination is available but experimental; see the
+[dual-arm guide](https://robot-dexterity-lab.github.io/fr3_stack/dual-arm.html).
 
-## Development
+## Utils
 
-```bash
-python3 -m pip install -e '.[dev]'
-python3 -m pytest
-```
-
-Start with [AGENTS.md](AGENTS.md) for architecture and task-specific checks.
-The [development guide](https://robot-dexterity-lab.github.io/fr3_stack/development.html)
-covers collaboration and publishing. Python tests use fake daemons; they do not
-constitute real-robot evaluation.
+Optional helpers: [recording](docs/recording.md) ·
+[VR teleoperation](docs/vr-teleop.md) ·
+[joint-space identification](docs/joint-sysid.md)
 
 ## Status
 
 `v0.1.0` is the first public preview; APIs may change. Changes since then are
-in [CHANGELOG.md](CHANGELOG.md). Dual-arm coordination is
-experimental: real-robot evaluation is pending, and paired dispatch does not
-synchronize execution on the NUCs. See the
-[dual-arm guide](https://robot-dexterity-lab.github.io/fr3_stack/dual-arm.html)
-for behavior and limitations.
+in [CHANGELOG.md](CHANGELOG.md). Python tests (`python3 -m pip install -e '.[dev]'`,
+then `python3 -m pytest`) use fake daemons and are not real-robot evaluation.
+Dual-arm coordination has not been evaluated on real robots, and paired dispatch
+does not synchronize execution on the NUCs.
 
 ## Citation
 
