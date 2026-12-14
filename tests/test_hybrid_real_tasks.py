@@ -1,15 +1,15 @@
-"""实际任务级集成测试 —— 每个测试模拟一个真实机器人任务，验证命令流的
-语义正确性（不只是 schema 字段对得上）。
+"""Task-level integration tests that simulate robot workflows with FakeDaemon
+and verify command-stream semantics beyond schema field matching.
 
-任务清单：
-  1. contact_search        渐进施力 + FT 反弹检测
-  2. polishing_circle      圆周路径 + 法向恒力（抛光 / 擦窗）
-  3. screwdriving          Fz 压紧 + Tz 扭矩同步（拧螺丝）
-  4. spiral_insertion      螺旋路径 + Fz 压紧（peg-in-hole 搜索）
-  5. sine_force_sweep      正弦力扫频（力跟踪带宽测试）
-  6. multi_phase           接近 → 接触 → 保持 → 撤退
-  7. selection_switch      运行中切换 S（n_af 0→1）
-  8. surface_follow        切向移动 + 法向恒力（接触面跟随）
+Tasks:
+  1. contact_search        Gradual force increase and F/T contact detection
+  2. polishing_circle      Circular motion with constant normal force
+  3. screwdriving          Simultaneous Fz pressure and Tz torque
+  4. spiral_insertion      Spiral motion with Fz pressure for peg-in-hole search
+  5. sine_force_sweep      Sinusoidal force commands for a tracking scenario
+  6. multi_phase           Approach → contact → hold → release
+  7. selection_switch      Switch S during execution (n_af 0→1)
+  8. surface_follow        Tangential motion with constant normal force
 """
 from __future__ import annotations
 
@@ -23,28 +23,28 @@ from fr3_stack.wire import SCHEMA
 
 
 # ============================================================================
-# 1. 接触搜寻：渐进施力 + FT 反弹检测
+# 1. Contact search: gradual force increase and F/T contact detection
 # ============================================================================
 
 def test_task_contact_search(client_streaming, daemon_streaming):
-    """模拟："匀速朝下推进，监听 wrench_ft，发现接触 (|Fz|>2N) 就停。"
+    """Simulate pushing downward until wrench_ft detects contact (|Fz|>2 N).
 
-    用户写循环，每 tick：
-      - 检查最新 state.wrench_ft
-      - 没接触 → 继续推
-      - 有接触 → 退出循环，把目标力降回 0
+    On each tick, the user loop:
+      - Checks the latest state.wrench_ft.
+      - Continues pushing if there is no contact.
+      - Exits and resets the target force to zero on contact.
     """
     p0, q0 = (0.4, 0.0, 0.5), (0, 0, 0, 1)
     daemon_streaming.publish_until_received(
         client_streaming, pos=p0, quat_xyzw=q0, wrench_ft=(0,) * 6,
     )
 
-    # 模拟接触：t > 0.04 之后 |Fz| 突然变 −3 (传感器读到反作用力)
+    # Simulate contact after t > 0.04: Fz becomes -3 N (the reaction force).
     def ft_fn(t):
         return (0, 0, -3.0, 0, 0, 0) if t > 0.04 else (0,) * 6
 
     contacted = False
-    # 首 tick 装 S/阈值
+    # Set S and the thresholds on the first tick.
     client_streaming.send_hybrid_force_position(
         target_pos=p0, target_quat_xyzw=q0,
         target_force=[0, 0, 0, 0, 0, 0],
@@ -54,8 +54,8 @@ def test_task_contact_search(client_streaming, daemon_streaming):
     )
     t0 = time.monotonic()
     target_fz = 0.0
-    # 纯手动 publish + 用户循环。不用 publish_loop 后台线程，否则它会
-    # 用零 wrench 反复覆盖手动注入的接触信号。
+    # Publish manually in the user loop. A background publish_loop would
+    # repeatedly overwrite the injected contact signal with zero wrench.
     while time.monotonic() - t0 < 0.20:
         t = time.monotonic() - t0
         daemon_streaming.publish_state(
@@ -76,24 +76,24 @@ def test_task_contact_search(client_streaming, daemon_streaming):
             require_ft_sensor=False,
         )
 
-    assert contacted, "接触检测应在 |Fz|>2N 时触发"
+    assert contacted, "Contact detection should trigger when |Fz|>2 N"
     payloads = daemon_streaming.drain_commands()
     assert len(payloads) >= 2
-    # 命令序列中 Fz 应该单调递减（推力变大）直到接触
+    # Fz decreases monotonically (increasing push magnitude) until contact.
     fzs = []
     for raw in payloads:
         with SCHEMA.Command.from_bytes(raw) as cmd:
             fzs.append(list(cmd.config.hybrid.targetWrenchTr)[0])
-    # 至少有一个 tick 给出了非零推力
-    assert any(f < -0.5 for f in fzs), f"应出现推力命令，got {fzs}"
+    # At least one tick commands a nonzero push.
+    assert any(f < -0.5 for f in fzs), f"Expected a pushing-force command, got {fzs}"
 
 
 # ============================================================================
-# 2. 平面抛光：圆周路径 + 法向恒力
+# 2. Surface polishing: circular motion with constant normal force
 # ============================================================================
 
 def test_task_polishing_circle(client_streaming, daemon_streaming):
-    """半径 1 cm 圆周 + Z 轴恒 −5 N 法向力，跑 60 ms。"""
+    """Trace a 1 cm radius circle with a constant -5 N Z force for 60 ms."""
     p0 = np.array([0.4, 0.0, 0.5])
     q0 = (0, 0, 0, 1)
     daemon_streaming.publish_until_received(
@@ -127,23 +127,23 @@ def test_task_polishing_circle(client_streaming, daemon_streaming):
             ys.append(list(h.targetPos)[1])
             fzs.append(list(h.targetWrenchTr)[0])
 
-    # 法向力始终为 −5
-    assert all(abs(f - (-5.0)) < 1e-9 for f in fzs), f"Fz 不恒定：{fzs}"
-    # 路径应在 p0 附近，半径 ≤ R + ε
+    # The normal force remains -5 N.
+    assert all(abs(f - (-5.0)) < 1e-9 for f in fzs), f"Fz is not constant: {fzs}"
+    # The path stays near p0, within radius R plus tolerance.
     for x, y in zip(xs, ys):
         r = math.hypot(x - p0[0], y - p0[1])
-        assert r <= R + 1e-9, f"轨迹超出半径：r={r}"
-    # 应当真的在画圆（最大半径接近 R，不是站着不动）
+        assert r <= R + 1e-9, f"Trajectory exceeds the radius: r={r}"
+    # The trajectory reaches a substantial fraction of the circle radius.
     rs = [math.hypot(x - p0[0], y - p0[1]) for x, y in zip(xs, ys)]
-    assert max(rs) > 0.5 * R, f"圆周轨迹未展开：max r={max(rs):.4f}"
+    assert max(rs) > 0.5 * R, f"Circular trajectory did not expand: max r={max(rs):.4f}"
 
 
 # ============================================================================
-# 3. 拧螺丝：Fz 压紧 + Tz 扭矩同步
+# 3. Screwdriving: simultaneous Fz pressure and Tz torque
 # ============================================================================
 
 def test_task_screwdriving(client_streaming, daemon_streaming):
-    """S=[1,1,0,1,1,0] → Fz + Tz 双力控，60 ms 内施加 -3 N + 0.5 Nm。"""
+    """S=[1,1,0,1,1,0] applies -3 N Fz and 0.5 N·m Tz for 60 ms."""
     p0, q0 = (0.4, 0.0, 0.5), (0, 0, 0, 1)
     daemon_streaming.publish_until_received(
         client_streaming, pos=p0, quat_xyzw=q0, wrench_ft=(0,) * 6,
@@ -165,17 +165,17 @@ def test_task_screwdriving(client_streaming, daemon_streaming):
             h = cmd.config.hybrid
             assert h.nAf == 2     # Fz + Tz
             twr = list(h.targetWrenchTr)
-            # Tr 行 0 = e_2 (Fz)，行 1 = e_5 (Tz)
+            # Tr row 0 = e_2 (Fz); row 1 = e_5 (Tz).
             assert twr[0] == pytest.approx(-3.0), f"Fz mismatch: {twr}"
             assert twr[1] == pytest.approx(0.5),  f"Tz mismatch: {twr}"
 
 
 # ============================================================================
-# 4. 螺旋插入：螺旋路径 + Fz 压紧
+# 4. Spiral insertion: spiral motion with Fz pressure
 # ============================================================================
 
 def test_task_spiral_insertion(client_streaming, daemon_streaming):
-    """peg-in-hole 探索：xy 螺旋 + z 持续下压。"""
+    """Search for a peg hole with an xy spiral and continuous downward motion."""
     p0 = np.array([0.4, 0.0, 0.5])
     q0 = (0, 0, 0, 1)
     daemon_streaming.publish_until_received(
@@ -183,12 +183,12 @@ def test_task_spiral_insertion(client_streaming, daemon_streaming):
     )
 
     def spiral(t):
-        r = 0.001 + 0.005 * t            # 半径线性增大
-        theta = 4 * math.pi * t          # 2 Hz 自转
+        r = 0.001 + 0.005 * t            # Linearly increasing radius.
+        theta = 4 * math.pi * t          # Rotation at 2 Hz.
         return (p0 + np.array([
             r * math.cos(theta),
             r * math.sin(theta),
-            -0.001 * t,                 # 缓慢下沉 1 mm/s
+            -0.001 * t,                 # Descend at 1 mm/s.
         ])).tolist(), q0
 
     with daemon_streaming.publish_loop(
@@ -210,34 +210,34 @@ def test_task_spiral_insertion(client_streaming, daemon_streaming):
             zs.append(pos[2])
             rs.append(math.hypot(pos[0] - p0[0], pos[1] - p0[1]))
 
-    # z 应单调下降（容忍微小调度抖动）
+    # z decreases monotonically, allowing small scheduling jitter.
     for a, b in zip(zs, zs[1:]):
-        assert b <= a + 1e-9, f"z 不应回升 {a} → {b}"
-    # 半径应单调增大
+        assert b <= a + 1e-9, f"z should not increase: {a} → {b}"
+    # The radius increases monotonically.
     for a, b in zip(rs, rs[1:]):
-        assert b >= a - 1e-9, f"半径不应缩小 {a} → {b}"
-    # 末尾半径应明显大于起始
+        assert b >= a - 1e-9, f"Radius should not decrease: {a} → {b}"
+    # The final radius is substantially larger than the initial radius.
     assert rs[-1] > rs[0] + 1e-4
 
 
 # ============================================================================
-# 5. 正弦力扫频：力跟踪带宽测试
+# 5. Sinusoidal force commands: a force-tracking scenario
 # ============================================================================
 
 def test_task_sine_force_sweep(client_streaming, daemon_streaming):
-    """Fz = 3·sin(2π·5·t)，跑 0.1 秒（半周期），验证幅值范围 & 频率。"""
+    """Send Fz = 3·sin(2π·10·t) for 0.2 s and check the amplitude and peaks."""
     p0, q0 = (0.4, 0.0, 0.5), (0, 0, 0, 1)
     daemon_streaming.publish_until_received(
         client_streaming, pos=p0, quat_xyzw=q0, wrench_ft=(0,) * 6,
     )
 
-    # 10 Hz × 0.20s = 2 个完整周期 → 一定扫到 ±AMP
+    # 10 Hz × 0.20 s spans two full cycles and reaches both peaks.
     AMP, FREQ, DUR, DT = 3.0, 10.0, 0.20, 0.005
 
     with daemon_streaming.publish_loop(
         pos=p0, quat_xyzw=q0, wrench_ft=(0,) * 6,
     ):
-        # 首 tick 装 S
+        # Set S on the first tick.
         client_streaming.send_hybrid_force_position(
             target_pos=p0, target_quat_xyzw=q0,
             target_force=[0] * 6,
@@ -265,27 +265,27 @@ def test_task_sine_force_sweep(client_streaming, daemon_streaming):
     for raw in payloads:
         with SCHEMA.Command.from_bytes(raw) as cmd:
             fzs.append(list(cmd.config.hybrid.targetWrenchTr)[0])
-    fzs = fzs[1:]   # 首 tick 是 0
+    fzs = fzs[1:]   # The first tick commands zero.
 
-    # 幅值应在 [-AMP, AMP] 范围内（允许小数值误差）
+    # Amplitudes stay in [-AMP, AMP], allowing small numerical errors.
     assert max(fzs) <= AMP + 1e-9
     assert min(fzs) >= -AMP - 1e-9
-    # 应当真扫到接近 ±AMP（不是站着不动）
-    assert max(fzs) > 0.6 * AMP, f"扫频未达正峰：max={max(fzs):.2f}"
-    assert min(fzs) < -0.6 * AMP, f"扫频未达负峰：min={min(fzs):.2f}"
+    # The command stream reaches values near both peaks.
+    assert max(fzs) > 0.6 * AMP, f"Positive force peak not reached: max={max(fzs):.2f}"
+    assert min(fzs) < -0.6 * AMP, f"Negative force peak not reached: min={min(fzs):.2f}"
 
 
 # ============================================================================
-# 6. 多阶段任务：接近 → 接触 → 保持 → 撤退
+# 6. Multi-phase task: approach → contact → hold → release
 # ============================================================================
 
 def test_task_multi_phase_approach_hold_retreat(
     client_streaming, daemon_streaming
 ):
-    """三段任务，用三次 API 调用串起来：
-       phase A: 用 apply_effector_forces_along_axis ramp 进入 5N
-       phase B: 用 run_hybrid_force_position hold 维持
-       phase C: 显式发零力命令撤退
+    """Chain three phases through the APIs:
+       phase A: ramp to 5 N with apply_effector_forces_along_axis
+       phase B: hold with run_hybrid_force_position
+       phase C: explicitly command zero force to release
     """
     p0, q0 = (0.4, 0.0, 0.5), (0, 0, 0, 1)
     daemon_streaming.publish_until_received(
@@ -295,12 +295,12 @@ def test_task_multi_phase_approach_hold_retreat(
     with daemon_streaming.publish_loop(
         pos=p0, quat_xyzw=q0, wrench_ft=(0,) * 6,
     ):
-        # Phase A: ramp 进入
+        # Phase A: ramp up.
         client_streaming.apply_effector_forces_along_axis(
             run_duration=0.05, acc_duration=0.01, max_translation=0.05,
             forces=[0, 0, -5], dt=0.01, require_ft_sensor=False,
         )
-        # 拍快照分段
+        # Snapshot the command count to separate phases.
         mark_a = len(daemon_streaming.drain_commands())
 
         # Phase B: hold
@@ -312,7 +312,7 @@ def test_task_multi_phase_approach_hold_retreat(
         )
         mark_b = len(daemon_streaming.drain_commands())
 
-        # Phase C: 撤退（一发零力）
+        # Phase C: release with a single zero-force command.
         client_streaming.send_hybrid_force_position(
             target_pos=p0, target_quat_xyzw=q0,
             target_force=[0] * 6,
@@ -321,21 +321,21 @@ def test_task_multi_phase_approach_hold_retreat(
         )
         mark_c = len(daemon_streaming.drain_commands())
 
-    # 每个 phase 都该至少发了一帧
-    assert mark_a >= 2, f"Phase A 命令太少: {mark_a}"
-    assert mark_b >= 1, f"Phase B 命令太少: {mark_b}"
-    assert mark_c >= 1, f"Phase C 没发命令"
+    # Every phase sends at least one command.
+    assert mark_a >= 2, f"Too few commands in phase A: {mark_a}"
+    assert mark_b >= 1, f"Too few commands in phase B: {mark_b}"
+    assert mark_c >= 1, f"Phase C sent no commands"
 
 
 # ============================================================================
-# 7. 运行中切换 S：n_af 0 → 1
+# 7. Switch S during execution: n_af 0 → 1
 # ============================================================================
 
 def test_task_selection_switch_mid_stream(
     client_streaming, daemon_streaming
 ):
-    """先 S=[1]*6（纯位置 n_af=0），切到 S=[1,1,0,1,1,1]（Fz 力控 n_af=1），
-    验证 n_af 真的变了。"""
+    """Switch from S=[1]*6 (position control, n_af=0) to S=[1,1,0,1,1,1]
+    (Fz force control, n_af=1) and verify the n_af transition."""
     p0, q0 = (0.4, 0.0, 0.5), (0, 0, 0, 1)
     daemon_streaming.publish_until_received(
         client_streaming, pos=p0, quat_xyzw=q0, wrench_ft=(0,) * 6,
@@ -344,7 +344,7 @@ def test_task_selection_switch_mid_stream(
     with daemon_streaming.publish_loop(
         pos=p0, quat_xyzw=q0, wrench_ft=(0,) * 6,
     ):
-        # Phase A: 纯位置
+        # Phase A: position control on all axes.
         for _ in range(3):
             client_streaming.send_hybrid_force_position(
                 target_pos=p0, target_quat_xyzw=q0,
@@ -352,7 +352,7 @@ def test_task_selection_switch_mid_stream(
                 S=[1, 1, 1, 1, 1, 1],
                 require_ft_sensor=False,
             )
-        # Phase B: 切到 Fz 力控
+        # Phase B: switch to Fz force control.
         for _ in range(3):
             client_streaming.send_hybrid_force_position(
                 target_pos=p0, target_quat_xyzw=q0,
@@ -367,21 +367,21 @@ def test_task_selection_switch_mid_stream(
         with SCHEMA.Command.from_bytes(raw) as cmd:
             n_afs.append(cmd.config.hybrid.nAf)
 
-    # 应当看到 0 → 1 的过渡
-    assert 0 in n_afs and 1 in n_afs, f"未观察到 n_af 切换：{n_afs}"
-    # 0 的 tick 都在 1 的 tick 之前
+    # Observe the transition from 0 to 1.
+    assert 0 in n_afs and 1 in n_afs, f"No n_af transition observed: {n_afs}"
+    # All n_af=0 ticks precede the n_af=1 ticks.
     last_zero  = max(i for i, n in enumerate(n_afs) if n == 0)
     first_one  = min(i for i, n in enumerate(n_afs) if n == 1)
     assert last_zero < first_one, \
-        f"切换顺序错乱：n_afs={n_afs} last_zero={last_zero} first_one={first_one}"
+        f"Incorrect transition order: n_afs={n_afs} last_zero={last_zero} first_one={first_one}"
 
 
 # ============================================================================
-# 8. 接触面跟随：切向移动 + 法向恒力
+# 8. Surface following: tangential motion with constant normal force
 # ============================================================================
 
 def test_task_surface_following(client_streaming, daemon_streaming):
-    """沿 +X 直线移动 1 cm，同时 Z 轴 -4N 法向力。"""
+    """Move 1 cm along +X while applying a -4 N normal force along Z."""
     p0 = np.array([0.4, 0.0, 0.5])
     q0 = (0, 0, 0, 1)
     daemon_streaming.publish_until_received(
@@ -411,10 +411,10 @@ def test_task_surface_following(client_streaming, daemon_streaming):
             xs.append(list(cmd.config.hybrid.targetPos)[0])
             fzs.append(list(cmd.config.hybrid.targetWrenchTr)[0])
 
-    # x 单调增加 (切向运动)
+    # x increases monotonically during tangential motion.
     for a, b in zip(xs, xs[1:]):
-        assert b >= a - 1e-9, f"切向运动应单调，{a} → {b}"
-    # 末位 x 应接近 p0+0.01（容忍 dt 边界）
+        assert b >= a - 1e-9, f"Tangential motion should be monotonic: {a} → {b}"
+    # Final x approaches p0+0.01, allowing for the dt boundary.
     assert xs[-1] >= p0[0] + 0.005
-    # Fz 全程恒为 −4
-    assert all(abs(f - (-4.0)) < 1e-9 for f in fzs), f"法向力不恒定：{fzs}"
+    # Fz remains -4 N throughout.
+    assert all(abs(f - (-4.0)) < 1e-9 for f in fzs), f"Normal force is not constant: {fzs}"

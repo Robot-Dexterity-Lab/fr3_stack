@@ -170,7 +170,7 @@ metadata, independent simulator replay, and optimizer are separate work.
 
 The biggest risk in the whole port, and it does not announce itself.
 
-FrankaTwin's sim replay reproduces *its* control law. fr3_stack's
+A simulation replay reproduces only the control law it implements. fr3_stack's
 `cartesian_impedance` is not the same law — it adds a nullspace term,
 joint-limit repulsion (ramp to ±10 N·m), a 1 N·m/ms torque rate limit, and
 LERP/SLERP interpolation with an optional EMA. **Every τ term present on the

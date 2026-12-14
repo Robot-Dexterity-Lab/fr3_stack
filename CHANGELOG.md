@@ -19,6 +19,20 @@ in [AGENTS.md](AGENTS.md).
   See [PR #10](https://github.com/Robot-Dexterity-Lab/fr3_stack/pull/10).
 
 ### Changed
+- Translate `TODO_JOINT_SYSID.md`, `tests/test_hybrid_apis_star.py`, and
+  `tests/test_hybrid_real_tasks.py` into English so the identification roadmap,
+  test descriptions, and failure diagnostics are accessible to all contributors.
+  Preserve checklist status and test behavior; controller and protocol code are
+  unchanged.
+- Rename the root joint-space identification TODO to `TODO_JOINT_SYSID.md`
+  and drop references to an external reference project from it,
+  `docs/joint-sysid.md` and `HARDWARE_CHECKLIST.md`. The identification tasks
+  and acceptance criteria are unchanged; update any link to the old file name.
+- `README.md`: rewrite as a short landing page that presents fr3-stack as a
+  simple Franka tool: what you get, a quick start, and a "Learn more" table.
+  Recording, VR teleoperation and joint-space identification are listed as
+  link-only entries under a new "Utils" section. The repository-layout table and the inline NUC
+  synchronization notes are removed; use `AGENTS.md` and `sync.md` instead.
 - `AGENTS.md` and `sync.md` (2026-10-09): make the work-PC agent responsible
   for the complete SSH-based NUC update, including configured diagnostic SDKs,
   prepared launch references, identity checks and failure recovery. No NUC
@@ -77,7 +91,7 @@ in [AGENTS.md](AGENTS.md).
   Existing CSV columns keep their positions; fixed-width consumers must accept
   the new 80-column schema. See `docs/recording.md` and
   [#5](https://github.com/Robot-Dexterity-Lab/fr3_stack/pull/5).
-- `TODO_FRANKATWIN.md` and `docs/joint-sysid.md` now document the integrated
+- `TODO_JOINT_SYSID.md` and `docs/joint-sysid.md` now document the integrated
   CSV v2/writer fixes and independent recording start/stop/status
   (Python/CLI, port 5557), with links to `docs/recording.md`, separately from remaining
   daemon build, deployment, hardware acceptance, and portable-export work.
@@ -91,7 +105,7 @@ in [AGENTS.md](AGENTS.md).
   pending 1 kHz identification contract; no daemon or sim dependency changes.
   Adds deterministic trajectory/failure tests and a localhost FakeDaemon wire
   test. Related logging work: [#5](https://github.com/Robot-Dexterity-Lab/fr3_stack/pull/5).
-- `TODO_FRANKATWIN.md`: local checklist for fixing sysid log error reporting,
+- `TODO_JOINT_SYSID.md`: local checklist for fixing sysid log error reporting,
   defining target replay semantics, validating NUC data collection, and
   exporting logs for independent simulation identification. Prioritizes joint-target
   logging and staged joint chirp/multisine experiments with held-out validation,
@@ -99,7 +113,7 @@ in [AGENTS.md](AGENTS.md).
   without a runtime dependency on this stack. Separates verified mock
   tests from pending hardware work so experiments can build on the existing
   logging branch. Related work: [#5](https://github.com/Robot-Dexterity-Lab/fr3_stack/pull/5).
-- `docs/joint-sysid.md`, `TODO_FRANKATWIN.md`, and README links now document
+- `docs/joint-sysid.md`, `TODO_JOINT_SYSID.md`, and README links now document
   the adopted joint-space simulation parameter identification route. Separate
   the existing continuous joint interface and implemented logging from pending SI work,
   and define payload provenance, portable-file handoff, controller/timing
