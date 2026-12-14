@@ -11,8 +11,8 @@ authors:
     given-names: Jinzhou
   - family-names: Cheng
     given-names: Xianyi
-version: 0.1.0
-date-released: 2026-09-21
+version: 0.1.1
+date-released: 2026-12-13
 license: MIT
 repository-code: https://github.com/Robot-Dexterity-Lab/fr3_stack
 url: https://robot-dexterity-lab.github.io/fr3_stack/

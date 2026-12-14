@@ -6,7 +6,7 @@ robot's NUC runs the controller at 1 kHz.
 
 [Documentation](https://robot-dexterity-lab.github.io/fr3_stack/) ·
 [Quickstart](https://robot-dexterity-lab.github.io/fr3_stack/quickstart.html) ·
-[v0.1.0 preview](https://github.com/Robot-Dexterity-Lab/fr3_stack/releases/tag/v0.1.0)
+[v0.1.1 preview](https://github.com/Robot-Dexterity-Lab/fr3_stack/releases/tag/v0.1.1)
 
 ## What you get
 
@@ -77,7 +77,7 @@ Optional helpers: [recording](docs/recording.md) ·
 
 ## Status
 
-`v0.1.0` is the first public preview; APIs may change. Changes since then are
+`v0.1.1` is a public preview; APIs may change. Changes in each version are
 in [CHANGELOG.md](CHANGELOG.md). Python tests (`python3 -m pip install -e '.[dev]'`,
 then `python3 -m pytest`) use fake daemons and are not real-robot evaluation.
 Dual-arm coordination has not been evaluated on real robots, and paired dispatch
@@ -92,7 +92,7 @@ If you use fr3-stack in your research, please cite it:
   author  = {Li, Jinzhou and Cheng, Xianyi},
   title   = {fr3-stack: A low-latency, ROS-free control suite for the Franka Research 3},
   year    = {2026},
-  version = {0.1.0},
+  version = {0.1.1},
   url     = {https://github.com/Robot-Dexterity-Lab/fr3_stack}
 }
 ```

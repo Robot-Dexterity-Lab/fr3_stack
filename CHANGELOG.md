@@ -9,6 +9,8 @@ in [AGENTS.md](AGENTS.md).
 
 ## [Unreleased]
 
+## [0.1.1] — 2026-12-13
+
 ### Added
 - `fr3-stack vr-teleop` and the optional `vr-teleop` Compose profile launch
   the private XR teleoperation image on a workstation. The client uses the
@@ -224,5 +226,6 @@ First public preview. APIs may change.
 - Math-mock C++ tests (`tests/cpp/test_controller_math.cpp`) against a small
   libfranka mock, and Python tests using a fake daemon over real localhost ZMQ.
 
-[Unreleased]: https://github.com/Robot-Dexterity-Lab/fr3_stack/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/Robot-Dexterity-Lab/fr3_stack/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/Robot-Dexterity-Lab/fr3_stack/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/Robot-Dexterity-Lab/fr3_stack/releases/tag/v0.1.0
